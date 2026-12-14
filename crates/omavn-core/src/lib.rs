@@ -28,6 +28,7 @@ pub mod paths;
 pub mod report;
 pub mod runtime;
 pub mod saves;
+pub mod snapshot;
 pub mod steam;
 pub mod update;
 pub mod vndb;

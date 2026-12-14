@@ -27,6 +27,7 @@ On [Omarchy](https://omarchy.org), `omavn omarchy setup` adds Visual Novels to t
 | `omavn run [game]` | play; without a game, pick from a list (`--target` for other editions) |
 | `omavn gui` | the graphical library (cover grid on Omarchy) |
 | `omavn list [words]` / `info <game>` | what's installed, and where |
+| `omavn saves <game>` | where saves live; `--backup`, `--history`, `--restore` (snapshots are taken before every session) |
 | `omavn set <game> <key> <value>` | display mode, default target, env vars |
 | `omavn exec <game> -- winecfg` | run something in a game's prefix |
 | `omavn self update` | update omavn |

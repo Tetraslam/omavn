@@ -100,7 +100,7 @@ omavn remove [game] [--yes]     # no game: pick in the terminal
 omavn remove --pick             # pick from an Omarchy menu
 ```
 
-Deletes the game, its prefix, its saves (see `omavn saves` first), and its launcher entry. Asks first unless you pass `--yes`. Alias: `rm`.
+Deletes the game, its prefix, and its launcher entry. Its saves are snapshotted first and kept, so `omavn saves <game> --restore` brings them back after a reinstall. Asks first unless you pass `--yes`. Alias: `rm`.
 
 ## patch
 
@@ -116,9 +116,14 @@ Applies an update. Loose files are copied into the right folder of the game (wha
 omavn saves <game>          # save folders, newest first
 omavn saves <game> --open   # open the newest in your file manager
 omavn saves <game> --import /mnt/windows/Users/me/AppData/Roaming/light
+omavn saves <game> --backup     # snapshot them now
+omavn saves <game> --history    # snapshots, newest first
+omavn saves <game> --restore    # put the newest back (or name one from --history)
 ```
 
-Finds save data by what changed after install: the Wine prefix's AppData and Documents, `save` folders in the game, and `~/.renpy` for native Ren'Py games. Back these up before `omavn remove`.
+Finds save data by what changed after install: the Wine prefix's AppData and Documents, `save` folders in the game, and the game's own folder in `~/.renpy` for native Ren'Py games.
+
+omavn keeps snapshots of those folders in `~/.local/share/omavn/save-snapshots/<game>/`, one `.tar.gz` each. It takes one before every play session when the saves changed since the last, so `--restore` with no snapshot named undoes your last session. It also takes one before `omavn remove` and before a restore, which makes a restore itself undoable. The ten newest automatic snapshots are kept; ones from `--backup` or `remove` stay until you delete them. Snapshots record paths relative to the game, so they restore into a reinstalled copy too, even under another id: `--restore` also takes a snapshot file.
 
 Moving a whole library? Point `--import` at the Windows drive (or a copy of your user folder) without naming a game, and omavn finds every installed game's saves: AppData and Documents folders named after the game or its developer, Ren'Py's save folders, and `savedata` folders next to old installs. Anything already in place is backed up first. Add `--dry-run` to see the matches.
 

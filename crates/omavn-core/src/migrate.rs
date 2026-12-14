@@ -277,7 +277,7 @@ fn names(g: &Game) -> Vec<String> {
 }
 
 /// Ren'Py names its folder `<save_directory>`, usually `<Game>-<number>`.
-fn renpy_dir_matches(g: &Game, dir: &str) -> bool {
+pub(crate) fn renpy_dir_matches(g: &Game, dir: &str) -> bool {
     if g.engine != detect::Engine::Renpy {
         return false;
     }
