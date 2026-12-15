@@ -33,19 +33,22 @@ pub fn played(g: &Game) -> String {
     let Some(last) = g.last_played else {
         return "not played yet".into();
     };
-    let ago = (time_now() - last).whole_seconds().max(0) as u64;
-    let rel = |s: u64| match s {
-        0..60 => "just now".to_string(),
-        60..3600 => format!("{}m ago", s / 60),
-        3600..86400 => format!("{}h ago", s / 3600),
-        _ => format!("{}d ago", s / 86400),
-    };
     let total = match g.playtime_secs {
         0 => String::new(),
         s if s < 3600 => format!(" · {}m", s / 60),
         s => format!(" · {}h", s / 3600),
     };
-    format!("played {}{total}", rel(ago))
+    format!("played {}{total}", ago(last))
+}
+
+/// "just now" / "5m ago" / "3h ago" / "2d ago".
+pub fn ago(when: time::OffsetDateTime) -> String {
+    match (time_now() - when).whole_seconds().max(0) as u64 {
+        0..60 => "just now".to_string(),
+        s @ 60..3600 => format!("{}m ago", s / 60),
+        s @ 3600..86400 => format!("{}h ago", s / 3600),
+        s => format!("{}d ago", s / 86400),
+    }
 }
 
 /// Fuzzy-pick a game in the terminal. Never opens a window; without a

@@ -38,7 +38,7 @@ pub enum Cmd {
     Set(SetArgs),
     /// Show details about an installed game.
     Info { game: String },
-    /// Uninstall a game, including its saves.
+    /// Uninstall a game. Its saves are snapshotted first (see `omavn saves --history`).
     #[command(visible_alias = "rm")]
     Remove(RemoveArgs),
     /// Apply an update or patch to an installed game.
@@ -66,7 +66,7 @@ pub enum Cmd {
         #[command(subcommand)]
         command: OmarchyCmd,
     },
-    /// Show where a game keeps its saves (for backups), newest first.
+    /// Show where a game keeps its saves, back them up, or roll them back.
     Saves(SavesArgs),
     /// Print shell completions, e.g. `omavn completions bash > ~/.local/share/bash-completion/completions/omavn`.
     Completions {
@@ -297,6 +297,17 @@ pub struct SavesArgs {
     /// With --import: show what would be copied, then stop.
     #[arg(long, requires = "import")]
     pub dry_run: bool,
+    /// Snapshot the saves now. Kept until you delete them.
+    #[arg(long, conflicts_with_all = ["import", "restore", "history", "open"])]
+    pub backup: bool,
+    /// List the game's snapshots, newest first.
+    #[arg(long, conflicts_with_all = ["import", "restore", "open"])]
+    pub history: bool,
+    /// Put a snapshot back (the newest when none is given): an id from
+    /// --history, a unique start of one, or a snapshot file. The saves it
+    /// replaces are snapshotted first.
+    #[arg(long, value_name = "SNAPSHOT", num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["import", "open"])]
+    pub restore: Option<String>,
 }
 
 #[derive(Args)]

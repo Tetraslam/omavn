@@ -31,7 +31,8 @@ const SYSTEM: &[&str] = &[
 /// folder (`save`, `savedata`), and for native Ren'Py in `~/.renpy`.
 pub fn find(paths: &Paths, game: &Game) -> Vec<PathBuf> {
     let installed: SystemTime = game.installed_at.into();
-    let mut roots: Vec<PathBuf> = Vec::new();
+    // (folder, only children that belong to this game)
+    let mut roots: Vec<(PathBuf, bool)> = Vec::new();
     let user = game.prefix(paths).join("drive_c/users/steamuser");
     for sub in [
         "AppData/Roaming",
@@ -40,16 +41,18 @@ pub fn find(paths: &Paths, game: &Game) -> Vec<PathBuf> {
         "Documents",
         "Saved Games",
     ] {
-        roots.push(user.join(sub));
+        roots.push((user.join(sub), false));
     }
     if game.runner == Runner::NativeRenpy
         && let Some(home) = std::env::var_os("HOME")
     {
-        roots.push(PathBuf::from(home).join(".renpy"));
+        // Every Ren'Py game shares ~/.renpy; only take folders named
+        // after this one, never another game's saves.
+        roots.push((PathBuf::from(home).join(".renpy"), true));
     }
 
     let mut found: Vec<(SystemTime, PathBuf)> = Vec::new();
-    for root in roots {
+    for (root, named) in roots {
         let Ok(rd) = fs::read_dir(&root) else {
             continue;
         };
@@ -57,6 +60,11 @@ pub fn find(paths: &Paths, game: &Game) -> Vec<PathBuf> {
             let dir = entry.path();
             let name = entry.file_name().to_string_lossy().to_lowercase();
             if !dir.is_dir() || SYSTEM.contains(&name.as_str()) {
+                continue;
+            }
+            if named
+                && !crate::migrate::renpy_dir_matches(game, &entry.file_name().to_string_lossy())
+            {
                 continue;
             }
             if let Some(t) = newest_file(&dir).filter(|t| *t > installed) {

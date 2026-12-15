@@ -61,6 +61,13 @@ pub fn run(paths: &Paths, ui: &Ui, json: bool, args: RunArgs) -> Result<ExitCode
             ui.line(&format!("▶ {}", game.title));
         }
     }
+    // A restore point from before this session, if the saves changed
+    // since the last one. Never worth blocking the game over.
+    if let Err(e) =
+        omavn_core::snapshot::take(paths, &game, omavn_core::snapshot::Reason::Play, true)
+    {
+        (ui as &dyn omavn_core::Reporter).warn(format!("couldn't snapshot saves: {e:#}"));
+    }
     game.last_played = Some(time_now());
     let _ = game.save(paths);
     loop {

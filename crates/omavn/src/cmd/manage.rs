@@ -2,9 +2,9 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use omavn_core::library::{self, Display, Game};
-use omavn_core::{Paths, launch, runtime};
+use omavn_core::{Paths, launch, runtime, snapshot};
 
-use super::{exit_code, open_url, pick_in_terminal};
+use super::{ago, exit_code, open_url, pick_in_terminal};
 use crate::cli::{ExecArgs, MetaArgs, RemoveArgs, SavesArgs, SetArgs, WinetricksArgs};
 use crate::ui::Ui;
 use omavn_core::paths::pretty;
@@ -51,19 +51,27 @@ pub fn remove(paths: &Paths, ui: &Ui, args: RemoveArgs) -> Result<ExitCode> {
         },
     };
     let dir = game.dir(paths);
-    if !yes
-        && !ui.confirm(&format!(
-            "delete {} and its saves ({})?",
-            game.title,
-            dir.display()
-        ))?
-    {
+    if !yes && !ui.confirm(&format!("delete {} ({})?", game.title, dir.display()))? {
         bail!("cancelled (pass --yes to skip this prompt)");
     }
+    // The saves go with the game folder; keep a copy that outlives it.
+    let kept = snapshot::take(paths, &game, snapshot::Reason::Remove, false)
+        .with_context(|| format!("snapshotting {}'s saves (nothing was removed)", game.id))?;
     omavn_core::meta::remove(paths, &game);
     std::fs::remove_dir_all(&dir)?;
-    ui.result(&serde_json::json!({ "removed": game.id }), || {
-        ui.success(&format!("removed {}", game.id))
+    let report = serde_json::json!({
+        "removed": game.id,
+        "saves_snapshot": kept.as_ref().map(|s| &s.path),
+    });
+    ui.result(&report, || {
+        ui.success(&format!("removed {}", game.id));
+        if let Some(s) = &kept {
+            ui.line(&ui.dim(&format!(
+                "  saves kept in {}; after reinstalling: omavn saves {} --restore",
+                pretty(&s.path),
+                game.id
+            )));
+        }
     });
     Ok(ExitCode::SUCCESS)
 }
@@ -114,8 +122,17 @@ pub fn saves(paths: &Paths, ui: &Ui, args: SavesArgs) -> Result<ExitCode> {
         open,
         import,
         dry_run,
+        backup,
+        history,
+        restore,
     } = args;
     let game = game.map(|g| library::find(paths, &g)).transpose()?;
+    if backup || history || restore.is_some() {
+        let Some(game) = game else {
+            bail!("which game?")
+        };
+        return snapshots(paths, ui, &game, backup, restore);
+    }
     if let Some(src) = import {
         // A single save folder for a named game: copy it as-is.
         if let Some(g) = &game
@@ -149,6 +166,81 @@ pub fn saves(paths: &Paths, ui: &Ui, args: SavesArgs) -> Result<ExitCode> {
         }
     });
     Ok(ExitCode::SUCCESS)
+}
+
+fn snapshots(
+    paths: &Paths,
+    ui: &Ui,
+    game: &Game,
+    backup: bool,
+    restore: Option<String>,
+) -> Result<ExitCode> {
+    if backup {
+        let Some(snap) = snapshot::take(paths, game, snapshot::Reason::Manual, false)? else {
+            bail!(
+                "no saves found for {} yet (play a bit, or see `omavn saves {}`)",
+                game.title,
+                game.id
+            );
+        };
+        ui.result(&snap, || {
+            ui.success(&format!(
+                "saved {} ({} files, {})",
+                snap.id,
+                snap.files,
+                size(snap.bytes)
+            ));
+            ui.line(&ui.dim(&format!("  {}", pretty(&snap.path))));
+        });
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Some(query) = restore {
+        let query = Some(query.as_str()).filter(|q| !q.is_empty());
+        let snap = snapshot::resolve(paths, game, query)?;
+        let done = snapshot::restore(paths, game, &snap)?;
+        ui.result(&done, || {
+            ui.success(&format!(
+                "restored {} ({} files) for {}",
+                done.snapshot, done.files, game.title
+            ));
+            for f in &done.folders {
+                ui.line(&ui.dim(&format!("  {}", pretty(f))));
+            }
+            if let Some(prev) = &done.previous {
+                ui.line(&ui.dim(&format!("  undo: omavn saves {} --restore {prev}", game.id)));
+            }
+        });
+        return Ok(ExitCode::SUCCESS);
+    }
+    let snaps = snapshot::list(paths, &game.id)?;
+    ui.result(&snaps, || {
+        if snaps.is_empty() {
+            ui.line(&format!(
+                "no snapshots yet. omavn takes one before each session; or now: omavn saves {} --backup",
+                game.id
+            ));
+        }
+        let w = snaps.iter().map(|s| s.id.len()).max().unwrap_or(0);
+        for s in &snaps {
+            let when = ago(s.taken_at);
+            ui.line(&format!(
+                "{:<w$}  {:<8} {:>9}  {}",
+                s.id,
+                s.reason.name(),
+                size(s.bytes),
+                ui.dim(&format!("{} files, {when}", s.files))
+            ));
+        }
+    });
+    Ok(ExitCode::SUCCESS)
+}
+
+fn size(bytes: u64) -> String {
+    match bytes {
+        0..1024 => format!("{bytes} B"),
+        1024..1_048_576 => format!("{:.1} KiB", bytes as f64 / 1024.0),
+        _ => format!("{:.1} MiB", bytes as f64 / 1_048_576.0),
+    }
 }
 
 /// A drive, a `Users` folder, or a user profile (rather than one game's
